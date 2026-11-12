@@ -11,7 +11,6 @@ typedef struct boost_fiber {
 	// exception that is never caught, and murder the process. Isn't C++ wonderful.
 	alignas(bctx::continuation) char cc_storage[sizeof(bctx::continuation)];
 	struct boost_fiber *from;
-	struct boost_fiber *next;
 } koishi_fiber_t;
 
 #define KOISHI_FIBER_MANAGED_STACK
@@ -37,7 +36,6 @@ static void koishi_fiber_init_callcc(koishi_fiber_t *fiber, void *stack, size_t 
 	new (fiber->cc_storage) bctx::continuation();
 
 	fiber->from = &koishi_active()->fiber;
-	fiber->next = nullptr;
 
 	fiber_cc(fiber) = bctx::callcc(std::allocator_arg, fake_allocator(stack, stack_size),
 		[fiber](bctx::continuation && c) {
@@ -63,7 +61,6 @@ static void koishi_fiber_init(koishi_fiber_t *fiber, size_t min_stack_size) {
 
 static void koishi_fiber_init_main(koishi_fiber_t *fiber) {
 	new (fiber->cc_storage) bctx::continuation();
-	fiber->next = fiber;
 }
 
 static void koishi_fiber_recycle(koishi_fiber_t *fiber) {
@@ -76,34 +73,8 @@ static void koishi_fiber_deinit(koishi_fiber_t *fiber) {
 	koishi_fiber_free_stack(fiber);
 }
 
-static void do_jump(koishi_fiber_t *from, koishi_fiber_t *to) {
-	to->from = from;
-	fiber_cc(to) = fiber_cc(to).resume();
-}
-
-// TODO: Figure out how to avoid this stupid hack.
-// The resume-from-another test fails without this.
-static void stupid_trampoline(koishi_fiber_t *main) {
-	for(;;) {
-		auto next = main->next;
-
-		if(next == main) {
-			break;
-		}
-
-		main->next = main;
-		do_jump(main, next);
-	}
-}
-
-static void koishi_fiber_swap(koishi_fiber_t *from, koishi_fiber_t *to) {
-	auto main_fiber = &co_main.fiber;
-
-	if(main_fiber == from) {
-		do_jump(from, to);
-		stupid_trampoline(main_fiber);
-	} else {
-		main_fiber->next = to;
-		do_jump(from, main_fiber);
-	}
+static void koishi_fiber_swap(koishi_fiber_t *current, koishi_fiber_t *to) {
+	to->from = current;
+	bctx::continuation c = fiber_cc(to).resume();
+	fiber_cc(current->from) = std::move(c);
 }
