@@ -67,14 +67,12 @@ static void koishi_fiber_init_main(koishi_fiber_t *fiber) {
 }
 
 static void koishi_fiber_recycle(koishi_fiber_t *fiber) {
-	fiber_cc(fiber).~continuation();
 	size_t stack_size;
 	void *stack = koishi_fiber_get_stack(fiber, &stack_size);
 	koishi_fiber_init_callcc(fiber, stack, stack_size);
 }
 
 static void koishi_fiber_deinit(koishi_fiber_t *fiber) {
-	fiber_cc(fiber).~continuation();
 	koishi_fiber_free_stack(fiber);
 }
 
